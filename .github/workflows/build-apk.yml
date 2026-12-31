@@ -26,16 +26,7 @@ jobs:
           channel: stable
           cache: true
 
-    
-      - name: Align Kotlin Gradle plugin version
-    run: |
-      KOTLIN_VER="1.9.24"
-      for f in android/settings.gradle android/settings.gradle.kts android/build.gradle android/build.gradle.kts; do
-        if [ -f "$f" ]; then
-          sed -i -E "s/(org\.jetbrains\.kotlin\.android[\"']?\s+version\s+[\"']?)[^\"']+/\1${KOTLIN_VER}/g" "$f"
-          sed -i -E "s/(ext\.kotlin_version\s*=\s*[\"'])[^\"']+/\1${KOTLIN_VER}/g" "$f"
-        fi
-      done- name: Scaffold missing Android v2 files
+      - name: Scaffold missing Android v2 files
         run: |
           if [ ! -f "android/build.gradle" ] && [ ! -f "android/build.gradle.kts" ]; then
             rm -rf /tmp/flutter_tpl
@@ -45,7 +36,16 @@ jobs:
             [ -d /tmp/flutter_tpl/android/gradle ] && cp -rn /tmp/flutter_tpl/android/gradle android/
           fi
 
-      
+      - name: Align Kotlin Gradle plugin version
+        run: |
+          KOTLIN_VER="1.9.24"
+          for f in android/settings.gradle android/settings.gradle.kts android/build.gradle android/build.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i -E "s/(org\.jetbrains\.kotlin\.android[\"']?\s+version\s+[\"']?)[^\"']+/\1${KOTLIN_VER}/g" "$f"
+              sed -i -E "s/(ext\.kotlin_version\s*=\s*[\"'])[^\"']+/\1${KOTLIN_VER}/g" "$f"
+            fi
+          done
+
       - name: Install dependencies
         run: flutter pub get
 
