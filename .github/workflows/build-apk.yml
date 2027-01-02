@@ -55,6 +55,10 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
+      - name: Rename release APK
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/Yas Reef.apk"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
