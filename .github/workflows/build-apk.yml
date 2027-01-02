@@ -31,9 +31,9 @@ jobs:
           if [ ! -f "android/build.gradle" ] && [ ! -f "android/build.gradle.kts" ]; then
             rm -rf /tmp/flutter_tpl
             flutter create --org com.example --project-name reef_light_controller --platforms=android /tmp/flutter_tpl
-            cp -rn /tmp/flutter_tpl/android/* android/
-            [ -f /tmp/flutter_tpl/android/gradle.properties ] && cp -n /tmp/flutter_tpl/android/gradle.properties android/
-            [ -d /tmp/flutter_tpl/android/gradle ] && cp -rn /tmp/flutter_tpl/android/gradle android/
+            mkdir -p android
+            cp -a /tmp/flutter_tpl/android/. android/
+            chmod +x android/gradlew
           fi
 
       - name: Align Kotlin Gradle plugin version
