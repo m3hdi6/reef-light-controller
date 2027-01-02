@@ -6,31 +6,25 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  runApp(const ReefLightApp());
+  runApp(const YasReefApp());
 }
 
-class ReefLightApp extends StatelessWidget {
-  const ReefLightApp({super.key});
+class YasReefApp extends StatelessWidget {
+  const YasReefApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'کنترلر نور آکواریوم ریف',
+      title: 'Yas Reef',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF070D19),
+        scaffoldBackgroundColor: const Color(0xFF060C18),
         colorScheme: const ColorScheme.dark(
           primary: Color(0xFF00E5FF),
           secondary: Color(0xFF1E88E5),
-          surface: Color(0xFF0F1B2E),
+          surface: Color(0xFF0D192C),
         ),
       ),
-      builder: (context, child) {
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: child!,
-        );
-      },
       home: const HomePage(),
     );
   }
@@ -45,38 +39,44 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int _selectedIndex = 0;
+  bool _isFa = true; // true: فارسی | false: English
 
-  // تنظیمات اتصال (AK001-ZJ2145)
+  // اتصال کنترلر AK001-ZJ2145
   final TextEditingController _ipController =
       TextEditingController(text: '192.168.1.100');
   final int _port = 5577;
   bool _isConnected = false;
   bool _isScanning = false;
-  String _statusMessage = 'آماده اتصال (IP را وارد کنید یا جستجو بزنید)';
   String _lastPacketHex = '--';
+  int _packetMode = 1; // 1: 0x01 | 2: 0xF0 | 3: 0x00
 
-  // 1: 0x01 | 2: 0xF0 | 3: 0x00
-  int _packetMode = 1;
-
-  // رنگ و روشنایی RGB
-  double _hue = 215.0;
+  // رنگ و توان
+  double _hue = 220.0;
   double _saturation = 1.0;
-  double _brightness = 1.0;
+  double _brightness = 0.85;
   bool _isPowerOn = true;
+  double _ratedWatts = 36.0;
 
-  // زمان‌بندی و شدت اوج روز
-  bool _scheduleEnabled = false;
-  TimeOfDay _sunriseStart = const TimeOfDay(hour: 8, minute: 0);
-  TimeOfDay _sunsetEnd = const TimeOfDay(hour: 22, minute: 0);
+  // داشبورد PAR و عمق
+  bool _parMaxMode = false;
+  double _parFactor = 1.0;
+  String _coralStock = 'LPS / SPS';
+
+  // زمان‌بندی ۲۴ ساعته
+  bool _scheduleEnabled = true;
+  TimeOfDay _sunriseStart = const TimeOfDay(hour: 10, minute: 0);
+  TimeOfDay _sunsetEnd = const TimeOfDay(hour: 22, minute: 30);
   int _rampHours = 2;
-  double _peakIntensity = 0.80;
-  double _moonlightIntensity = 20;
+  double _peakIntensity = 0.85;
+  double _moonlightIntensity = 18;
   Timer? _scheduleTimer;
 
   // افکت‌های آب‌وهوا
   String _activeEffect = 'none';
   Timer? _effectTimer;
   final Random _random = Random();
+
+  String _t(String fa, String en) => _isFa ? fa : en;
 
   @override
   void initState() {
@@ -98,30 +98,36 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    final sunHour = prefs.getInt('sunrise_hour') ?? 8;
-    final sunMin = prefs.getInt('sunrise_minute') ?? 0;
-    final setHour = prefs.getInt('sunset_hour') ?? 22;
-    final setMin = prefs.getInt('sunset_minute') ?? 0;
-
     if (!mounted) return;
     setState(() {
+      _isFa = prefs.getBool('lang_fa') ?? true;
       _ipController.text = prefs.getString('controller_ip') ?? '192.168.1.100';
-      _scheduleEnabled = prefs.getBool('schedule_enabled') ?? false;
+      _scheduleEnabled = prefs.getBool('schedule_enabled') ?? true;
       _isPowerOn = prefs.getBool('power_on') ?? true;
       _rampHours = prefs.getInt('ramp_hours') ?? 2;
-      _peakIntensity = prefs.getDouble('peak_intensity') ?? 0.80;
-      _moonlightIntensity = prefs.getDouble('moonlight_intensity') ?? 20;
+      _peakIntensity = prefs.getDouble('peak_intensity') ?? 0.85;
+      _moonlightIntensity = prefs.getDouble('moonlight_intensity') ?? 18;
       _packetMode = prefs.getInt('packet_mode') ?? 1;
-      _hue = prefs.getDouble('hue') ?? 215.0;
+      _hue = prefs.getDouble('hue') ?? 220.0;
       _saturation = prefs.getDouble('saturation') ?? 1.0;
-      _brightness = prefs.getDouble('brightness') ?? 1.0;
-      _sunriseStart = TimeOfDay(hour: sunHour, minute: sunMin);
-      _sunsetEnd = TimeOfDay(hour: setHour, minute: setMin);
+      _brightness = prefs.getDouble('brightness') ?? 0.85;
+      _ratedWatts = prefs.getDouble('rated_watts') ?? 36.0;
+      _parFactor = prefs.getDouble('par_factor') ?? 1.0;
+      _coralStock = prefs.getString('coral_stock') ?? 'LPS / SPS';
+      _sunriseStart = TimeOfDay(
+        hour: prefs.getInt('sunrise_hour') ?? 10,
+        minute: prefs.getInt('sunrise_minute') ?? 0,
+      );
+      _sunsetEnd = TimeOfDay(
+        hour: prefs.getInt('sunset_hour') ?? 22,
+        minute: prefs.getInt('sunset_minute') ?? 30,
+      );
     });
   }
 
   Future<void> _saveSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('lang_fa', _isFa);
     await prefs.setString('controller_ip', _ipController.text.trim());
     await prefs.setBool('schedule_enabled', _scheduleEnabled);
     await prefs.setBool('power_on', _isPowerOn);
@@ -132,6 +138,9 @@ class _HomePageState extends State<HomePage> {
     await prefs.setDouble('hue', _hue);
     await prefs.setDouble('saturation', _saturation);
     await prefs.setDouble('brightness', _brightness);
+    await prefs.setDouble('rated_watts', _ratedWatts);
+    await prefs.setDouble('par_factor', _parFactor);
+    await prefs.setString('coral_stock', _coralStock);
     await prefs.setInt('sunrise_hour', _sunriseStart.hour);
     await prefs.setInt('sunrise_minute', _sunriseStart.minute);
     await prefs.setInt('sunset_hour', _sunsetEnd.hour);
@@ -139,24 +148,17 @@ class _HomePageState extends State<HomePage> {
   }
 
   List<int> _addChecksum(List<int> bytes) {
-    int sum = 0;
-    for (final b in bytes) {
-      sum += b;
-    }
+    final sum = bytes.fold<int>(0, (acc, b) => acc + b);
     return [...bytes, sum & 0xFF];
   }
 
-  String _toHex(List<int> bytes) {
-    return bytes
-        .map((b) => b.toRadixString(16).padLeft(2, '0').toUpperCase())
-        .join(' ');
-  }
+  String _toHex(List<int> bytes) => bytes
+      .map((b) => b.toRadixString(16).padLeft(2, '0').toUpperCase())
+      .join(' ');
 
   Future<void> _sendRawPacket(List<int> packetWithChecksum) async {
     final ip = _ipController.text.trim();
-    if (mounted) {
-      setState(() => _lastPacketHex = _toHex(packetWithChecksum));
-    }
+    if (mounted) setState(() => _lastPacketHex = _toHex(packetWithChecksum));
 
     Socket? socket;
     try {
@@ -168,20 +170,11 @@ class _HomePageState extends State<HomePage> {
       socket.add(packetWithChecksum);
       await socket.flush();
       await Future.delayed(const Duration(milliseconds: 40));
-
       if (mounted && !_isConnected) {
-        setState(() {
-          _isConnected = true;
-          _statusMessage = 'متصل به $ip:$_port';
-        });
+        setState(() => _isConnected = true);
       }
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _isConnected = false;
-          _statusMessage = 'خطای اتصال به $ip (شبکه را بررسی کنید)';
-        });
-      }
+      if (mounted) setState(() => _isConnected = false);
     } finally {
       socket?.destroy();
     }
@@ -189,7 +182,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _sendRGB(int r, int g, int b) async {
     final byte6 = _packetMode == 1 ? 0x01 : (_packetMode == 2 ? 0xF0 : 0x00);
-    final payload = [
+    await _sendRawPacket(_addChecksum([
       0x31,
       r.clamp(0, 255),
       g.clamp(0, 255),
@@ -197,8 +190,7 @@ class _HomePageState extends State<HomePage> {
       0x00,
       byte6,
       0x0F,
-    ];
-    await _sendRawPacket(_addChecksum(payload));
+    ]));
   }
 
   Future<void> _sendCurrentColor() async {
@@ -210,16 +202,11 @@ class _HomePageState extends State<HomePage> {
   Future<void> _togglePower(bool on) async {
     setState(() => _isPowerOn = on);
     await _saveSettings();
-    final payload = on ? [0x71, 0x23, 0x0F] : [0x71, 0x24, 0x0F];
-    await _sendRawPacket(_addChecksum(payload));
+    await _sendRawPacket(_addChecksum(on ? [0x71, 0x23, 0x0F] : [0x71, 0x24, 0x0F]));
   }
 
   Future<void> _discoverControllers() async {
-    setState(() {
-      _isScanning = true;
-      _statusMessage = 'در حال جستجوی کنترلر روی شبکه...';
-    });
-
+    setState(() => _isScanning = true);
     try {
       final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
       socket.broadcastEnabled = true;
@@ -228,39 +215,26 @@ class _HomePageState extends State<HomePage> {
         InternetAddress('255.255.255.255'),
         48899,
       );
-
-      bool found = false;
       socket.listen((event) {
         if (event == RawSocketEvent.read) {
           final dg = socket.receive();
           if (dg != null) {
-            final response = utf8.decode(dg.data, allowMalformed: true);
-            if (response.contains(',')) {
-              final ip = response.split(',')[0].trim();
+            final resp = utf8.decode(dg.data, allowMalformed: true);
+            if (resp.contains(',')) {
+              final ip = resp.split(',')[0].trim();
               if (mounted) {
                 setState(() {
                   _ipController.text = ip;
-                  _statusMessage = 'کنترلر پیدا شد: $ip';
                   _isConnected = true;
                 });
                 _saveSettings();
-                found = true;
               }
             }
           }
         }
       });
-
       await Future.delayed(const Duration(seconds: 3));
       socket.close();
-
-      if (!found && mounted) {
-        setState(() => _statusMessage = 'کنترلری پیدا نشد. IP را دستی وارد کنید.');
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _statusMessage = 'خطا در جستجو: $e');
-      }
     } finally {
       if (mounted) setState(() => _isScanning = false);
     }
@@ -274,35 +248,35 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  void _applyScheduleForCurrentTime() {
+  double _scheduleFactorNow() {
     final now = TimeOfDay.now();
     final nowMin = now.hour * 60 + now.minute;
     final startMin = _sunriseStart.hour * 60 + _sunriseStart.minute;
     final endMin = _sunsetEnd.hour * 60 + _sunsetEnd.minute;
     final rampMin = max(1, _rampHours * 60);
 
-    double factor = 0.0;
     if (nowMin >= startMin && nowMin < startMin + rampMin) {
-      factor = (nowMin - startMin) / rampMin;
+      return ((nowMin - startMin) / rampMin) * _peakIntensity;
     } else if (nowMin >= startMin + rampMin && nowMin < endMin - rampMin) {
-      factor = 1.0;
+      return _peakIntensity;
     } else if (nowMin >= endMin - rampMin && nowMin <= endMin) {
-      factor = (endMin - nowMin) / rampMin;
-    } else {
+      return ((endMin - nowMin) / rampMin) * _peakIntensity;
+    }
+    return 0.0;
+  }
+
+  void _applyScheduleForCurrentTime() {
+    final factor = _scheduleFactorNow();
+    if (factor <= 0) {
       _sendRGB(0, 0, _moonlightIntensity.round());
       return;
     }
-
-    final effectiveFactor = factor * _peakIntensity;
     final c = _currentColor;
-    final r = (c.red * effectiveFactor).round().clamp(0, 255);
-    final g = (c.green * effectiveFactor).round().clamp(0, 255);
-    final b = max(
-      (c.blue * effectiveFactor).round(),
-      _moonlightIntensity.round(),
-    ).clamp(0, 255);
-
-    _sendRGB(r, g, b);
+    _sendRGB(
+      (c.red * factor).round(),
+      (c.green * factor).round(),
+      max((c.blue * factor).round(), _moonlightIntensity.round()),
+    );
   }
 
   void _stopEffect() {
@@ -314,12 +288,10 @@ class _HomePageState extends State<HomePage> {
   void _startEffect(String effect) {
     _effectTimer?.cancel();
     setState(() => _activeEffect = effect);
-
     if (effect == 'moonlight') {
       _sendRGB(0, 0, _moonlightIntensity.round());
     } else if (effect == 'lightning') {
-      _effectTimer =
-          Timer.periodic(const Duration(milliseconds: 1800), (_) async {
+      _effectTimer = Timer.periodic(const Duration(milliseconds: 1800), (_) async {
         if (_random.nextDouble() < 0.45) {
           await _sendRGB(255, 255, 255);
           await Future.delayed(const Duration(milliseconds: 180));
@@ -329,8 +301,7 @@ class _HomePageState extends State<HomePage> {
         }
       });
     } else if (effect == 'storm') {
-      _effectTimer =
-          Timer.periodic(const Duration(milliseconds: 2200), (_) async {
+      _effectTimer = Timer.periodic(const Duration(milliseconds: 2200), (_) async {
         final baseBlue = 20 + _random.nextInt(50);
         await _sendRGB(0, 10, baseBlue);
         if (_random.nextDouble() < 0.30) {
@@ -342,8 +313,7 @@ class _HomePageState extends State<HomePage> {
       });
     } else if (effect == 'cloudy') {
       double step = 0;
-      _effectTimer =
-          Timer.periodic(const Duration(milliseconds: 1200), (_) {
+      _effectTimer = Timer.periodic(const Duration(milliseconds: 1200), (_) {
         step += 0.3;
         final cloudFactor = 0.4 + 0.5 * ((sin(step) + 1) / 2);
         final c = _currentColor;
@@ -356,17 +326,15 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  String _formatTime(TimeOfDay t) {
-    final h = t.hour.toString().padLeft(2, '0');
-    final m = t.minute.toString().padLeft(2, '0');
-    return '$h:$m';
-  }
+  String _formatTime(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
   Future<void> _pickTime({required bool isSunrise}) async {
-    final initial = isSunrise ? _sunriseStart : _sunsetEnd;
-    final picked = await showTimePicker(context: context, initialTime: initial);
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: isSunrise ? _sunriseStart : _sunsetEnd,
+    );
     if (picked == null) return;
-
     setState(() {
       if (isSunrise) {
         _sunriseStart = picked;
@@ -380,33 +348,57 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Widget _buildAppLogo() {
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.cyanAccent.withOpacity(0.45), width: 1.2),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x4400E5FF),
-            blurRadius: 8,
-            spreadRadius: 1,
+  Future<void> _editCalibration() async {
+    final ctrl = TextEditingController(text: _parFactor.toStringAsFixed(2));
+    final wCtrl = TextEditingController(text: _ratedWatts.toStringAsFixed(0));
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_t('کالیبراسیون PAR و توان', 'PAR & Power Calibration')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: ctrl,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: _t('ضریب تخمین PAR', 'PAR Multiplier'),
+              ),
+            ),
+            TextField(
+              controller: wCtrl,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: _t('توان اسمی (W)', 'Rated Power (W)'),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(_t('لغو', 'Cancel')),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              setState(() {
+                _parFactor = (double.tryParse(ctrl.text) ?? _parFactor).clamp(0.2, 3.0);
+                _ratedWatts = (double.tryParse(wCtrl.text) ?? _ratedWatts).clamp(5.0, 400.0);
+              });
+              await _saveSettings();
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: Text(_t('ذخیره', 'Save')),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(11),
-        child: Image.asset(
-          'assets/logo.png',
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => Container(
-            color: const Color(0xFF0D47A1),
-            child: const Icon(Icons.waves, size: 20, color: Colors.white),
-          ),
-        ),
-      ),
     );
+  }
+
+  double _estParAtDepth(double depthCm) {
+    final eff = _parMaxMode ? 1.0 : (_isPowerOn ? _brightness : 0.0);
+    final decay = exp(-0.026 * depthCm);
+    return _ratedWatts * 6.9 * eff * decay * _parFactor;
   }
 
   Widget _buildBackground() {
@@ -416,31 +408,11 @@ class _HomePageState extends State<HomePage> {
           child: Image.asset(
             'assets/bg.jpg',
             fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xFF081326),
-                    Color(0xFF051122),
-                    Color(0xFF030A14),
-                  ],
-                ),
-              ),
-            ),
+            errorBuilder: (_, __, ___) => Container(color: const Color(0xFF060C18)),
           ),
         ),
         Positioned.fill(
-          child: Container(
-            color: const Color(0xFF050D18).withOpacity(0.72),
-          ),
-        ),
-        Positioned.fill(
-          child: Opacity(
-            opacity: 0.10,
-            child: CustomPaint(painter: _CausticPainter()),
-          ),
+          child: Container(color: const Color(0xFF050B16).withOpacity(0.76)),
         ),
       ],
     );
@@ -449,172 +421,475 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      _buildColorWheelTab(),
+      _buildDashboardTab(),
+      _buildColorTab(),
       _buildScheduleTab(),
-      _buildWeatherTab(),
       _buildWifiTab(),
     ];
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF091424),
-        title: Row(
-          children: [
-            _buildAppLogo(),
-            const SizedBox(width: 10),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'کنترلر هوشمند ریف',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+    return Directionality(
+      textDirection: _isFa ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF091324),
+          title: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.asset(
+                  'assets/logo.png',
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.waves),
                 ),
-                Text(
-                  'Reef Light AK001-ZJ2145',
-                  style: TextStyle(fontSize: 10, color: Colors.cyanAccent),
-                ),
-              ],
+              ),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Yas Reef',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    _t('کنترلر AK001-ZJ2145', 'AK001-ZJ2145 Controller'),
+                    style: const TextStyle(fontSize: 10, color: Colors.cyanAccent),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                setState(() => _isFa = !_isFa);
+                await _saveSettings();
+              },
+              child: Text(
+                _isFa ? 'EN' : 'FA',
+                style: const TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold),
+              ),
+            ),
+            Switch(
+              value: _isPowerOn,
+              activeColor: const Color(0xFF00E5FF),
+              onChanged: _togglePower,
             ),
           ],
         ),
-        actions: [
-          Switch(
-            value: _isPowerOn,
-            activeColor: const Color(0xFF00E5FF),
-            onChanged: _togglePower,
-          ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          _buildBackground(),
-          SafeArea(child: pages[_selectedIndex]),
-        ],
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _selectedIndex,
-        onTap: (i) => setState(() => _selectedIndex = i),
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: const Color(0xFF081426),
-        selectedItemColor: const Color(0xFF00E5FF),
-        unselectedItemColor: Colors.grey,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.color_lens), label: 'رنگ RGB'),
-          BottomNavigationBarItem(icon: Icon(Icons.schedule), label: 'زمان‌بندی'),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.thunderstorm), label: 'آب‌وهوا'),
-          BottomNavigationBarItem(icon: Icon(Icons.wifi), label: 'وای‌فای'),
-        ],
+        body: Stack(
+          children: [
+            _buildBackground(),
+            SafeArea(
+              child: Stack(
+                children: [
+                  pages[_selectedIndex],
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 10,
+                    child: _buildConnectionBanner(),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: BottomNavigationBar(
+          currentIndex: _selectedIndex,
+          onTap: (i) => setState(() => _selectedIndex = i),
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: const Color(0xFF081222),
+          selectedItemColor: const Color(0xFF00E5FF),
+          unselectedItemColor: Colors.white54,
+          items: [
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.insights),
+              label: _t('داشبورد', 'Dashboard'),
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.color_lens),
+              label: _t('طیف و RGB', 'RGB'),
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.schedule),
+              label: _t('برنامه', 'Schedule'),
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.wifi),
+              label: _t('اتصال', 'Wi-Fi'),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildColorWheelTab() {
-    final c = _currentColor;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Center(
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xFF0A1B33).withOpacity(0.65),
-              border: Border.all(
-                color: Colors.cyan.withOpacity(0.35),
-                width: 1.5,
-              ),
-            ),
-            child: ColorWheelPicker(
-              size: 240,
-              hue: _hue,
-              saturation: _saturation,
-              onColorChanged: (hue, sat) {
-                setState(() {
-                  _hue = hue;
-                  _saturation = sat;
-                  _activeEffect = 'none';
-                });
-              },
-              onColorChangeEnd: _sendCurrentColor,
-            ),
+  Widget _glassCard({required Widget child}) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A1426).withOpacity(0.78),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withOpacity(0.10)),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _buildConnectionBanner() {
+    final ok = _isConnected;
+    return GestureDetector(
+      onTap: () => setState(() => _selectedIndex = 3),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: ok ? const Color(0xFF0A2E36) : const Color(0xFF4A1219),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: ok ? Colors.cyanAccent.withOpacity(0.5) : Colors.redAccent.withOpacity(0.6),
           ),
         ),
-        const SizedBox(height: 20),
-        Card(
-          color: const Color(0xFF0F1B2E).withOpacity(0.85),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('روشنایی لحظه‌ای'),
-                    Text('${(_brightness * 100).round()}%'),
-                  ],
-                ),
-                Slider(
-                  value: _brightness,
-                  activeColor: const Color(0xFF00E5FF),
-                  onChanged: (v) {
-                    setState(() {
-                      _brightness = v;
-                      _activeEffect = 'none';
-                    });
-                  },
-                  onChangeEnd: (_) => _sendCurrentColor(),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _presetChip('آبی عمیق', 225, 1.0),
-                    _presetChip('ریف اکتینیک', 200, 0.9),
-                    _presetChip('سفید دریایی', 190, 0.25),
-                    _presetChip('پاپ مرجان', 305, 0.85),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'RGB: (${c.red}, ${c.green}, ${c.blue})',
-                  style: const TextStyle(fontSize: 12, color: Colors.white70),
-                ),
-              ],
+        child: Row(
+          children: [
+            Icon(
+              ok ? Icons.wifi : Icons.wifi_off,
+              size: 18,
+              color: ok ? Colors.cyanAccent : Colors.redAccent,
             ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                ok
+                    ? _t('متصل به TCP:5577', 'TCP 5577 CONNECTED')
+                    : _t('قطع اتصال TCP:5577 (تنظیم IP)', 'TCP 5577 DISCONNECTED'),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
+            Text(
+              _ipController.text,
+              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDashboardTab() {
+    final livePower = _isPowerOn ? (_ratedWatts * _brightness).round() : 0;
+    final now = TimeOfDay.now();
+    final nowRatio = ((now.hour * 60 + now.minute) / 1440.0).clamp(0.0, 1.0);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 72),
+      children: [
+        _glassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _t('طیف زنده (تخمینی)', 'Live Spectrum'),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                _t(
+                  'توزیع تقریبی ۳۷۰ تا ۷۲۰ نانومتر از روی RGB',
+                  'Estimated distribution 370nm - 720nm',
+                ),
+                style: const TextStyle(fontSize: 11, color: Colors.white60),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 155,
+                width: double.infinity,
+                child: CustomPaint(
+                  painter: _SpectrumPainter(
+                    color: _currentColor,
+                    intensity: _isPowerOn ? _brightness : 0.05,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        _glassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    _t('PAR تخمینی (μmol m⁻² s⁻¹)', 'PAR μmol m⁻² s⁻¹'),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  ),
+                  const Spacer(),
+                  ChoiceChip(
+                    label: Text(_t('فعلی', 'CURRENT')),
+                    selected: !_parMaxMode,
+                    onSelected: (_) => setState(() => _parMaxMode = false),
+                  ),
+                  const SizedBox(width: 6),
+                  ChoiceChip(
+                    label: const Text('MAX'),
+                    selected: _parMaxMode,
+                    onSelected: (_) => setState(() => _parMaxMode = true),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit, size: 18),
+                    onPressed: _editCalibration,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [5.0, 15.0, 30.0, 45.0].map((d) {
+                  return Column(
+                    children: [
+                      Text('${d.toInt()} cm', style: const TextStyle(fontSize: 11, color: Colors.white60)),
+                      const SizedBox(height: 4),
+                      Text(
+                        _estParAtDepth(d).round().toString(),
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ),
+        _glassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    _t('چرخه نور ۲۴ ساعته', 'Light course'),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    'Now · ${_formatTime(now)}',
+                    style: const TextStyle(fontSize: 12, color: Colors.amber),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 24,
+                child: CustomPaint(
+                  size: const Size(double.infinity, 24),
+                  painter: _TimelineBarPainter(nowRatio: nowRatio),
+                ),
+              ),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('00:00', style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  Text('06:00', style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  Text('12:00', style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  Text('18:00', style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  Text('24:00', style: TextStyle(fontSize: 10, color: Colors.white54)),
+                ],
+              ),
+              const Divider(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_t('روز', 'Daylight'), style: const TextStyle(color: Colors.amber, fontSize: 12)),
+                        Text('${_formatTime(_sunriseStart)} - ${_formatTime(_sunsetEnd)}'),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_t('مهتاب', 'Moonlight'), style: const TextStyle(color: Colors.cyanAccent, fontSize: 12)),
+                        Text(_scheduleEnabled ? '${_moonlightIntensity.round()}' : _t('غیرفعال', 'disabled')),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit, size: 18),
+                    onPressed: () => setState(() => _selectedIndex = 2),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        _glassCard(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _kpiTile(_t('مرجان', 'Coral stock'), _coralStock),
+              _kpiTile(_t('توان', 'Power'), '$livePower W'),
+              _kpiTile(_t('دما', 'Temperature'), '-- °C'),
+            ],
+          ),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: _quickActionCard(
+                icon: Icons.schedule,
+                title: _t('زمان‌بندی', 'Schedule'),
+                subtitle: _t('ویرایش برنامه', 'Edit daily schedule'),
+                onTap: () => setState(() => _selectedIndex = 2),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _quickActionCard(
+                icon: Icons.tune,
+                title: _t('کنترل دستی', 'Demo'),
+                subtitle: _t('تنظیم مستقیم RGB', 'Control light directly'),
+                onTap: () => setState(() => _selectedIndex = 1),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _quickActionCard(
+          icon: Icons.nightlight_round,
+          title: _t('شبیه‌سازی مهتاب و افکت', 'Moon Simulation'),
+          subtitle: _activeEffect == 'none'
+              ? _t('نور شب و آب‌وهوا', 'Moonlight & weather effects')
+              : _activeEffect,
+          onTap: () => _startEffect(_activeEffect == 'moonlight' ? 'none' : 'moonlight'),
+        ),
+      ],
+    );
+  }
+
+  Widget _kpiTile(String label, String value) {
+    return Column(
+      children: [
+        Text(label, style: const TextStyle(fontSize: 11, color: Colors.white60)),
+        const SizedBox(height: 4),
+        Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+      ],
+    );
+  }
+
+  Widget _quickActionCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A1426).withOpacity(0.78),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withOpacity(0.10)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: Colors.cyanAccent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.white60)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildColorTab() {
+    final c = _currentColor;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 72),
+      children: [
+        _glassCard(
+          child: Column(
+            children: [
+              ColorWheelPicker(
+                size: 230,
+                hue: _hue,
+                saturation: _saturation,
+                onColorChanged: (h, s) => setState(() {
+                  _hue = h;
+                  _saturation = s;
+                  _activeEffect = 'none';
+                }),
+                onColorChangeEnd: _sendCurrentColor,
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(_t('روشنایی', 'Brightness')),
+                  Text('${(_brightness * 100).round()}%'),
+                ],
+              ),
+              Slider(
+                value: _brightness,
+                onChanged: (v) => setState(() => _brightness = v),
+                onChangeEnd: (_) => _sendCurrentColor(),
+              ),
+              Text('RGB: (${c.red}, ${c.green}, ${c.blue})', style: const TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        _glassCard(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _effectChip('moonlight', _t('مهتاب', 'Moonlight')),
+              _effectChip('cloudy', _t('ابری', 'Cloudy')),
+              _effectChip('storm', _t('طوفان', 'Storm')),
+              _effectChip('lightning', _t('رعد و برق', 'Lightning')),
+              ActionChip(
+                label: Text(_t('توقف افکت', 'Stop')),
+                onPressed: _stopEffect,
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _presetChip(String label, double hue, double sat) {
-    return ActionChip(
+  Widget _effectChip(String id, String label) {
+    final active = _activeEffect == id;
+    return ChoiceChip(
       label: Text(label),
-      onPressed: () async {
-        setState(() {
-          _hue = hue;
-          _saturation = sat;
-          _activeEffect = 'none';
-        });
-        await _sendCurrentColor();
-      },
+      selected: active,
+      onSelected: (_) => _startEffect(id),
     );
   }
 
   Widget _buildScheduleTab() {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 72),
       children: [
-        Card(
-          color: const Color(0xFF0F1B2E).withOpacity(0.88),
+        _glassCard(
           child: SwitchListTile(
-            title: const Text('فعال‌سازی چرخه ۲۴ ساعته'),
-            subtitle: const Text('رمپ طلوع و غروب با حفظ تنظیمات در حافظه'),
+            title: Text(_t('فعال‌سازی زمان‌بندی ۲۴ ساعته', 'Enable 24h Schedule')),
             value: _scheduleEnabled,
-            activeColor: const Color(0xFF00E5FF),
             onChanged: (v) async {
               setState(() => _scheduleEnabled = v);
               await _saveSettings();
@@ -622,53 +897,31 @@ class _HomePageState extends State<HomePage> {
             },
           ),
         ),
-        const SizedBox(height: 12),
-        Card(
-          color: const Color(0xFF0F1B2E).withOpacity(0.88),
+        _glassCard(
           child: Column(
             children: [
               ListTile(
-                title: const Text('شروع طلوع'),
+                title: Text(_t('شروع طلوع', 'Sunrise start')),
                 trailing: Text(_formatTime(_sunriseStart)),
                 onTap: () => _pickTime(isSunrise: true),
               ),
               ListTile(
-                title: const Text('پایان غروب'),
+                title: Text(_t('پایان غروب', 'Sunset end')),
                 trailing: Text(_formatTime(_sunsetEnd)),
                 onTap: () => _pickTime(isSunrise: false),
               ),
               ListTile(
-                title: const Text('مدت رمپ (ساعت)'),
-                subtitle: Slider(
-                  min: 1,
-                  max: 5,
-                  divisions: 4,
-                  value: _rampHours.toDouble(),
-                  label: '$_rampHours ساعت',
-                  onChanged: (v) async {
-                    setState(() => _rampHours = v.round());
-                    await _saveSettings();
-                  },
-                ),
-              ),
-              ListTile(
-                title: Text('شدت نور در اوج روز: ${(_peakIntensity * 100).round()}%'),
+                title: Text(_t('شدت اوج روز: ${(_peakIntensity * 100).round()}%', 'Peak intensity: ${(_peakIntensity * 100).round()}%')),
                 subtitle: Slider(
                   min: 0.2,
                   max: 1.0,
                   value: _peakIntensity,
-                  activeColor: const Color(0xFF00E5FF),
                   onChanged: (v) => setState(() => _peakIntensity = v),
-                  onChangeEnd: (_) async {
-                    await _saveSettings();
-                    if (_scheduleEnabled && _isPowerOn) {
-                      _applyScheduleForCurrentTime();
-                    }
-                  },
+                  onChangeEnd: (_) => _saveSettings(),
                 ),
               ),
               ListTile(
-                title: Text('نور شب (آبی): ${_moonlightIntensity.round()}'),
+                title: Text(_t('نور شب: ${_moonlightIntensity.round()}', 'Moonlight: ${_moonlightIntensity.round()}')),
                 subtitle: Slider(
                   min: 0,
                   max: 80,
@@ -680,120 +933,163 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        ElevatedButton.icon(
-          onPressed: _applyScheduleForCurrentTime,
-          icon: const Icon(Icons.play_arrow),
-          label: const Text('اعمال فوری زمان‌بندیِ همین لحظه'),
-        ),
       ],
-    );
-  }
-
-  Widget _buildWeatherTab() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _effectCard('moonlight', 'نور شب (Moonlight)', Icons.nightlight_round),
-        _effectCard('cloudy', 'ابری متحرک', Icons.cloud),
-        _effectCard('storm', 'طوفان دریایی', Icons.air),
-        _effectCard('lightning', 'رعد و برق', Icons.flash_on),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: _stopEffect,
-          icon: const Icon(Icons.stop),
-          label: const Text('توقف افکت و بازگشت به رنگ RGB'),
-        ),
-      ],
-    );
-  }
-
-  Widget _effectCard(String id, String title, IconData icon) {
-    final active = _activeEffect == id;
-    return Card(
-      color: active
-          ? const Color(0xFF00E5FF).withOpacity(0.22)
-          : const Color(0xFF0F1B2E).withOpacity(0.88),
-      child: ListTile(
-        leading: Icon(icon, color: const Color(0xFF00E5FF)),
-        title: Text(title),
-        trailing: active ? const Text('فعال') : null,
-        onTap: () => _startEffect(id),
-      ),
     );
   }
 
   Widget _buildWifiTab() {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 72),
       children: [
-        Card(
-          color: const Color(0xFF0F1B2E).withOpacity(0.88),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: _ipController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'آی‌پی کنترلر (پورت 5577)',
-                    border: OutlineInputBorder(),
-                  ),
+        _glassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _ipController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: _t('آی‌پی کنترلر (پورت 5577)', 'Controller IP (Port 5577)'),
+                  border: const OutlineInputBorder(),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: _isScanning ? null : _discoverControllers,
-                        icon: const Icon(Icons.search),
-                        label: Text(_isScanning ? 'در حال جستجو...' : 'جستجو'),
-                      ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _isScanning ? null : _discoverControllers,
+                      icon: const Icon(Icons.search),
+                      label: Text(_t('جستجو', 'Scan')),
                     ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: () async {
-                        setState(() => _ipController.text = '192.168.4.1');
-                        await _saveSettings();
-                      },
-                      child: const Text('192.168.4.1'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  value: _packetMode,
-                  decoration: const InputDecoration(
-                    labelText: 'حالت پکت v9',
-                    border: OutlineInputBorder(),
                   ),
-                  items: const [
-                    DropdownMenuItem(value: 1, child: Text('حالت 0x01 (پیش‌فرض)')),
-                    DropdownMenuItem(value: 2, child: Text('حالت 0xF0')),
-                    DropdownMenuItem(value: 3, child: Text('حالت 0x00')),
-                  ],
-                  onChanged: (v) async {
-                    if (v == null) return;
-                    setState(() => _packetMode = v);
-                    await _saveSettings();
-                  },
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: () async {
+                      setState(() => _ipController.text = '192.168.4.1');
+                      await _saveSettings();
+                    },
+                    child: const Text('192.168.4.1'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<int>(
+                value: _packetMode,
+                decoration: InputDecoration(
+                  labelText: _t('حالت پکت v9', 'v9 Packet Mode'),
+                  border: const OutlineInputBorder(),
                 ),
-                const SizedBox(height: 12),
-                Text(_statusMessage),
-                const SizedBox(height: 4),
-                Text(
-                  'آخرین پکت: $_lastPacketHex',
-                  style: const TextStyle(fontSize: 12, color: Colors.cyanAccent),
-                ),
-              ],
-            ),
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('0x01')),
+                  DropdownMenuItem(value: 2, child: Text('0xF0')),
+                  DropdownMenuItem(value: 3, child: Text('0x00')),
+                ],
+                onChanged: (v) async {
+                  if (v == null) return;
+                  setState(() => _packetMode = v);
+                  await _saveSettings();
+                },
+              ),
+              const SizedBox(height: 10),
+              Text('Last Packet: $_lastPacketHex', style: const TextStyle(color: Colors.cyanAccent, fontSize: 12)),
+            ],
           ),
         ),
       ],
     );
   }
+}
+
+class _SpectrumPainter extends CustomPainter {
+  final Color color;
+  final double intensity;
+
+  _SpectrumPainter({required this.color, required this.intensity});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final grid = Paint()
+      ..color = Colors.white12
+      ..strokeWidth = 1;
+    for (int i = 0; i <= 5; i++) {
+      final x = size.width * i / 5;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
+    }
+    for (int j = 0; j <= 4; j++) {
+      final y = size.height * j / 4;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
+
+    final blueWeight = (color.blue / 255.0) * intensity;
+    final greenWeight = (color.green / 255.0) * intensity;
+    final redWeight = (color.red / 255.0) * intensity;
+
+    final path = Path();
+    path.moveTo(0, size.height);
+    for (double x = 0; x <= size.width; x += 4) {
+      final t = x / size.width;
+      final peakBlue = exp(-pow((t - 0.24) / 0.11, 2)) * (0.45 + blueWeight * 0.65);
+      final peakGreen = exp(-pow((t - 0.52) / 0.14, 2)) * greenWeight * 0.55;
+      final peakRed = exp(-pow((t - 0.80) / 0.13, 2)) * redWeight * 0.55;
+      final yNorm = (peakBlue + peakGreen + peakRed).clamp(0.0, 1.0);
+      final y = size.height - (yNorm * (size.height - 14));
+      path.lineTo(x, y);
+    }
+    path.lineTo(size.width, size.height);
+    path.close();
+
+    final fill = Paint()
+      ..shader = const LinearGradient(
+        colors: [
+          Color(0xFF4A148C),
+          Color(0xFF00E5FF),
+          Color(0xFF00E676),
+          Color(0xFFFFD600),
+          Color(0xFFFF1744),
+        ],
+      ).createShader(Offset.zero & size);
+    canvas.drawPath(path, fill);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpectrumPainter old) =>
+      old.color != color || old.intensity != intensity;
+}
+
+class _TimelineBarPainter extends CustomPainter {
+  final double nowRatio;
+  _TimelineBarPainter({required this.nowRatio});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bg = Paint()..color = Colors.white12;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(6)),
+      bg,
+    );
+    final active = Paint()
+      ..color = Colors.amber
+      ..strokeCap = StrokeCap.round;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(size.width * 0.25, 6, size.width * 0.52, size.height - 12),
+        const Radius.circular(4),
+      ),
+      active,
+    );
+    final xNow = size.width * nowRatio;
+    canvas.drawLine(
+      Offset(xNow, 0),
+      Offset(xNow, size.height),
+      Paint()
+        ..color = Colors.white
+        ..strokeWidth = 2.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TimelineBarPainter old) => old.nowRatio != nowRatio;
 }
 
 class ColorWheelPicker extends StatelessWidget {
@@ -817,12 +1113,9 @@ class ColorWheelPicker extends StatelessWidget {
     final dx = localPos.dx - center.dx;
     final dy = localPos.dy - center.dy;
     final dist = sqrt(dx * dx + dy * dy);
-    final radius = size / 2;
-
-    final sat = (dist / radius).clamp(0.0, 1.0);
+    final sat = (dist / (size / 2)).clamp(0.0, 1.0);
     double angle = atan2(dy, dx) * 180 / pi;
     if (angle < 0) angle += 360;
-
     onColorChanged(angle, sat);
   }
 
@@ -845,7 +1138,6 @@ class ColorWheelPicker extends StatelessWidget {
 class _ColorWheelPainter extends CustomPainter {
   final double hue;
   final double saturation;
-
   _ColorWheelPainter({required this.hue, required this.saturation});
 
   @override
@@ -853,91 +1145,38 @@ class _ColorWheelPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = size.width / 2;
 
-    final sweepGradient = SweepGradient(
-      colors: const [
-        Color(0xFFFF0000),
-        Color(0xFFFFFF00),
-        Color(0xFF00FF00),
-        Color(0xFF00FFFF),
-        Color(0xFF0000FF),
-        Color(0xFFFF00FF),
-        Color(0xFFFF0000),
-      ],
-    );
     canvas.drawCircle(
       center,
       radius,
-      Paint()..shader = sweepGradient.createShader(Offset.zero & size),
+      Paint()
+        ..shader = const SweepGradient(
+          colors: [
+            Color(0xFFFF0000),
+            Color(0xFFFFFF00),
+            Color(0xFF00FF00),
+            Color(0xFF00FFFF),
+            Color(0xFF0000FF),
+            Color(0xFFFF00FF),
+            Color(0xFFFF0000),
+          ],
+        ).createShader(Offset.zero & size),
     );
 
-    final radialGradient = RadialGradient(
-      colors: [Colors.white, Colors.white.withOpacity(0.0)],
-    );
     canvas.drawCircle(
       center,
       radius,
-      Paint()..shader = radialGradient.createShader(Offset.zero & size),
+      Paint()
+        ..shader = RadialGradient(
+          colors: [Colors.white, Colors.white.withOpacity(0.0)],
+        ).createShader(Offset.zero & size),
     );
 
-    final angleRad = hue * pi / 180;
-    final dist = saturation * radius;
-    final indicatorCenter = Offset(
-      center.dx + cos(angleRad) * dist,
-      center.dy + sin(angleRad) * dist,
-    );
-    final selectedColor =
-        HSVColor.fromAHSV(1.0, hue, saturation, 1.0).toColor();
-
-    canvas.drawCircle(
-      indicatorCenter,
-      11,
-      Paint()
-        ..color = Colors.black.withOpacity(0.5)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
-    );
-    canvas.drawCircle(
-      indicatorCenter,
-      10,
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3,
-    );
-    canvas.drawCircle(
-      indicatorCenter,
-      8.5,
-      Paint()
-        ..color = selectedColor
-        ..style = PaintingStyle.fill,
-    );
+    final rad = hue * pi / 180;
+    final pos = Offset(center.dx + cos(rad) * saturation * radius, center.dy + sin(rad) * saturation * radius);
+    canvas.drawCircle(pos, 10, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 3);
   }
 
   @override
-  bool shouldRepaint(covariant _ColorWheelPainter oldDelegate) {
-    return oldDelegate.hue != hue || oldDelegate.saturation != saturation;
-  }
-}
-
-class _CausticPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFF00E5FF)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-
-    for (int i = 0; i < 8; i++) {
-      final path = Path();
-      final yBase = size.height * (0.1 + i * 0.11);
-      path.moveTo(0, yBase);
-      for (double x = 0; x <= size.width; x += 24) {
-        final y = yBase + sin(x * 0.025 + i) * 14;
-        path.lineTo(x, y);
-      }
-      canvas.drawPath(path, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _ColorWheelPainter old) =>
+      old.hue != hue || old.saturation != saturation;
 }
