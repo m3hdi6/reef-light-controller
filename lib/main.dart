@@ -817,6 +817,20 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _presetChip(String label, double hue, double sat) {
+    return ActionChip(
+      label: Text(label),
+      onPressed: () async {
+        setState(() {
+          _hue = hue;
+          _saturation = sat;
+          _activeEffect = 'none';
+        });
+        await _sendCurrentColor();
+      },
+    );
+  }
+
   Widget _buildColorTab() {
     final c = _currentColor;
     return ListView(
@@ -850,6 +864,28 @@ class _HomePageState extends State<HomePage> {
                 onChangeEnd: (_) => _sendCurrentColor(),
               ),
               Text('RGB: (${c.red}, ${c.green}, ${c.blue})', style: const TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        _glassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _t('حالت‌های نوری آماده', 'Light Presets'),
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _presetChip(_t('آبی عمیق', 'Deep Blue'), 225, 1.0),
+                  _presetChip(_t('ریف اکتینیک', 'Reef Actinic'), 200, 0.9),
+                  _presetChip(_t('سفید دریایی', 'Marine White'), 190, 0.25),
+                  _presetChip(_t('پاپ مرجان', 'Coral Pop'), 305, 0.85),
+                ],
+              ),
             ],
           ),
         ),
