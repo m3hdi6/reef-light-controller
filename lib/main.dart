@@ -62,7 +62,7 @@ class _HomePageState extends State<HomePage> {
   double _parFactor = 1.0;
   String _coralStock = 'LPS / SPS';
 
-  // زمان‌بندی ۲۴ ساعته
+  // زمان‌بندی ۲۴ ساعته و رمپ تدریجی
   bool _scheduleEnabled = true;
   TimeOfDay _sunriseStart = const TimeOfDay(hour: 10, minute: 0);
   TimeOfDay _sunsetEnd = const TimeOfDay(hour: 22, minute: 30);
@@ -202,7 +202,8 @@ class _HomePageState extends State<HomePage> {
   Future<void> _togglePower(bool on) async {
     setState(() => _isPowerOn = on);
     await _saveSettings();
-    await _sendRawPacket(_addChecksum(on ? [0x71, 0x23, 0x0F] : [0x71, 0x24, 0x0F]));
+    await _sendRawPacket(
+        _addChecksum(on ? [0x71, 0x23, 0x0F] : [0x71, 0x24, 0x0F]));
   }
 
   Future<void> _discoverControllers() async {
@@ -265,6 +266,23 @@ class _HomePageState extends State<HomePage> {
     return 0.0;
   }
 
+  String _schedulePhaseLabel() {
+    final now = TimeOfDay.now();
+    final nowMin = now.hour * 60 + now.minute;
+    final startMin = _sunriseStart.hour * 60 + _sunriseStart.minute;
+    final endMin = _sunsetEnd.hour * 60 + _sunsetEnd.minute;
+    final rampMin = max(1, _rampHours * 60);
+
+    if (nowMin >= startMin && nowMin < startMin + rampMin) {
+      return _t('طلوع تدریجی', 'Sunrise Ramp');
+    } else if (nowMin >= startMin + rampMin && nowMin < endMin - rampMin) {
+      return _t('اوج روز', 'Peak Daylight');
+    } else if (nowMin >= endMin - rampMin && nowMin <= endMin) {
+      return _t('غروب تدریجی', 'Sunset Ramp');
+    }
+    return _t('حالت شب', 'Night / Moon');
+  }
+
   void _applyScheduleForCurrentTime() {
     final factor = _scheduleFactorNow();
     if (factor <= 0) {
@@ -291,7 +309,8 @@ class _HomePageState extends State<HomePage> {
     if (effect == 'moonlight') {
       _sendRGB(0, 0, _moonlightIntensity.round());
     } else if (effect == 'lightning') {
-      _effectTimer = Timer.periodic(const Duration(milliseconds: 1800), (_) async {
+      _effectTimer =
+          Timer.periodic(const Duration(milliseconds: 1800), (_) async {
         if (_random.nextDouble() < 0.45) {
           await _sendRGB(255, 255, 255);
           await Future.delayed(const Duration(milliseconds: 180));
@@ -301,7 +320,8 @@ class _HomePageState extends State<HomePage> {
         }
       });
     } else if (effect == 'storm') {
-      _effectTimer = Timer.periodic(const Duration(milliseconds: 2200), (_) async {
+      _effectTimer =
+          Timer.periodic(const Duration(milliseconds: 2200), (_) async {
         final baseBlue = 20 + _random.nextInt(50);
         await _sendRGB(0, 10, baseBlue);
         if (_random.nextDouble() < 0.30) {
@@ -382,8 +402,10 @@ class _HomePageState extends State<HomePage> {
           ElevatedButton(
             onPressed: () async {
               setState(() {
-                _parFactor = (double.tryParse(ctrl.text) ?? _parFactor).clamp(0.2, 3.0);
-                _ratedWatts = (double.tryParse(wCtrl.text) ?? _ratedWatts).clamp(5.0, 400.0);
+                _parFactor =
+                    (double.tryParse(ctrl.text) ?? _parFactor).clamp(0.2, 3.0);
+                _ratedWatts = (double.tryParse(wCtrl.text) ?? _ratedWatts)
+                    .clamp(5.0, 400.0);
               });
               await _saveSettings();
               if (ctx.mounted) Navigator.pop(ctx);
@@ -408,7 +430,8 @@ class _HomePageState extends State<HomePage> {
           child: Image.asset(
             'assets/bg.jpg',
             fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => Container(color: const Color(0xFF060C18)),
+            errorBuilder: (_, __, ___) =>
+                Container(color: const Color(0xFF060C18)),
           ),
         ),
         Positioned.fill(
@@ -454,7 +477,8 @@ class _HomePageState extends State<HomePage> {
                   ),
                   Text(
                     _t('کنترلر AK001-ZJ2145', 'AK001-ZJ2145 Controller'),
-                    style: const TextStyle(fontSize: 10, color: Colors.cyanAccent),
+                    style:
+                        const TextStyle(fontSize: 10, color: Colors.cyanAccent),
                   ),
                 ],
               ),
@@ -468,7 +492,8 @@ class _HomePageState extends State<HomePage> {
               },
               child: Text(
                 _isFa ? 'EN' : 'FA',
-                style: const TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                    color: Colors.cyanAccent, fontWeight: FontWeight.bold),
               ),
             ),
             Switch(
@@ -549,7 +574,9 @@ class _HomePageState extends State<HomePage> {
           color: ok ? const Color(0xFF0A2E36) : const Color(0xFF4A1219),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: ok ? Colors.cyanAccent.withOpacity(0.5) : Colors.redAccent.withOpacity(0.6),
+            color: ok
+                ? Colors.cyanAccent.withOpacity(0.5)
+                : Colors.redAccent.withOpacity(0.6),
           ),
         ),
         child: Row(
@@ -564,8 +591,10 @@ class _HomePageState extends State<HomePage> {
               child: Text(
                 ok
                     ? _t('متصل به TCP:5577', 'TCP 5577 CONNECTED')
-                    : _t('قطع اتصال TCP:5577 (تنظیم IP)', 'TCP 5577 DISCONNECTED'),
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    : _t('قطع اتصال TCP:5577 (تنظیم IP)',
+                        'TCP 5577 DISCONNECTED'),
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
             ),
             Text(
@@ -582,6 +611,12 @@ class _HomePageState extends State<HomePage> {
     final livePower = _isPowerOn ? (_ratedWatts * _brightness).round() : 0;
     final now = TimeOfDay.now();
     final nowRatio = ((now.hour * 60 + now.minute) / 1440.0).clamp(0.0, 1.0);
+    final startRatio =
+        ((_sunriseStart.hour * 60 + _sunriseStart.minute) / 1440.0)
+            .clamp(0.0, 1.0);
+    final endRatio =
+        ((_sunsetEnd.hour * 60 + _sunsetEnd.minute) / 1440.0).clamp(0.0, 1.0);
+    final rampRatio = (_rampHours / 24.0).clamp(0.02, 0.25);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 72),
@@ -592,7 +627,8 @@ class _HomePageState extends State<HomePage> {
             children: [
               Text(
                 _t('طیف زنده (تخمینی)', 'Live Spectrum'),
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                style:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 2),
               Text(
@@ -624,7 +660,8 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Text(
                     _t('PAR تخمینی (μmol m⁻² s⁻¹)', 'PAR μmol m⁻² s⁻¹'),
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.bold),
                   ),
                   const Spacer(),
                   ChoiceChip(
@@ -650,11 +687,14 @@ class _HomePageState extends State<HomePage> {
                 children: [5.0, 15.0, 30.0, 45.0].map((d) {
                   return Column(
                     children: [
-                      Text('${d.toInt()} cm', style: const TextStyle(fontSize: 11, color: Colors.white60)),
+                      Text('${d.toInt()} cm',
+                          style: const TextStyle(
+                              fontSize: 11, color: Colors.white60)),
                       const SizedBox(height: 4),
                       Text(
                         _estParAtDepth(d).round().toString(),
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.bold),
                       ),
                     ],
                   );
@@ -672,10 +712,11 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Text(
                     _t('چرخه نور ۲۴ ساعته', 'Light course'),
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.bold),
                   ),
                   Text(
-                    'Now · ${_formatTime(now)}',
+                    '${_schedulePhaseLabel()} · ${_formatTime(now)}',
                     style: const TextStyle(fontSize: 12, color: Colors.amber),
                   ),
                 ],
@@ -685,17 +726,27 @@ class _HomePageState extends State<HomePage> {
                 height: 24,
                 child: CustomPaint(
                   size: const Size(double.infinity, 24),
-                  painter: _TimelineBarPainter(nowRatio: nowRatio),
+                  painter: _TimelineBarPainter(
+                    nowRatio: nowRatio,
+                    startRatio: startRatio,
+                    endRatio: endRatio,
+                    rampRatio: rampRatio,
+                  ),
                 ),
               ),
               const Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('00:00', style: TextStyle(fontSize: 10, color: Colors.white54)),
-                  Text('06:00', style: TextStyle(fontSize: 10, color: Colors.white54)),
-                  Text('12:00', style: TextStyle(fontSize: 10, color: Colors.white54)),
-                  Text('18:00', style: TextStyle(fontSize: 10, color: Colors.white54)),
-                  Text('24:00', style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  Text('00:00',
+                      style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  Text('06:00',
+                      style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  Text('12:00',
+                      style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  Text('18:00',
+                      style: TextStyle(fontSize: 10, color: Colors.white54)),
+                  Text('24:00',
+                      style: TextStyle(fontSize: 10, color: Colors.white54)),
                 ],
               ),
               const Divider(height: 18),
@@ -705,8 +756,12 @@ class _HomePageState extends State<HomePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_t('روز', 'Daylight'), style: const TextStyle(color: Colors.amber, fontSize: 12)),
-                        Text('${_formatTime(_sunriseStart)} - ${_formatTime(_sunsetEnd)}'),
+                        Text(_t('روز (رمپ $_rampHours ساعته)',
+                            'Daylight (${_rampHours}h ramp)'),
+                            style: const TextStyle(
+                                color: Colors.amber, fontSize: 12)),
+                        Text(
+                            '${_formatTime(_sunriseStart)} - ${_formatTime(_sunsetEnd)}'),
                       ],
                     ),
                   ),
@@ -714,8 +769,12 @@ class _HomePageState extends State<HomePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_t('مهتاب', 'Moonlight'), style: const TextStyle(color: Colors.cyanAccent, fontSize: 12)),
-                        Text(_scheduleEnabled ? '${_moonlightIntensity.round()}' : _t('غیرفعال', 'disabled')),
+                        Text(_t('مهتاب', 'Moonlight'),
+                            style: const TextStyle(
+                                color: Colors.cyanAccent, fontSize: 12)),
+                        Text(_scheduleEnabled
+                            ? '${_moonlightIntensity.round()}'
+                            : _t('غیرفعال', 'disabled')),
                       ],
                     ),
                   ),
@@ -766,7 +825,8 @@ class _HomePageState extends State<HomePage> {
           subtitle: _activeEffect == 'none'
               ? _t('نور شب و آب‌وهوا', 'Moonlight & weather effects')
               : _activeEffect,
-          onTap: () => _startEffect(_activeEffect == 'moonlight' ? 'none' : 'moonlight'),
+          onTap: () => _startEffect(
+              _activeEffect == 'moonlight' ? 'none' : 'moonlight'),
         ),
       ],
     );
@@ -775,9 +835,11 @@ class _HomePageState extends State<HomePage> {
   Widget _kpiTile(String label, String value) {
     return Column(
       children: [
-        Text(label, style: const TextStyle(fontSize: 11, color: Colors.white60)),
+        Text(label,
+            style: const TextStyle(fontSize: 11, color: Colors.white60)),
         const SizedBox(height: 4),
-        Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+        Text(value,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
       ],
     );
   }
@@ -806,8 +868,12 @@ class _HomePageState extends State<HomePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                  Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.white60)),
+                  Text(title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 13)),
+                  Text(subtitle,
+                      style:
+                          const TextStyle(fontSize: 11, color: Colors.white60)),
                 ],
               ),
             ),
@@ -863,7 +929,8 @@ class _HomePageState extends State<HomePage> {
                 onChanged: (v) => setState(() => _brightness = v),
                 onChangeEnd: (_) => _sendCurrentColor(),
               ),
-              Text('RGB: (${c.red}, ${c.green}, ${c.blue})', style: const TextStyle(fontSize: 12)),
+              Text('RGB: (${c.red}, ${c.green}, ${c.blue})',
+                  style: const TextStyle(fontSize: 12)),
             ],
           ),
         ),
@@ -873,7 +940,8 @@ class _HomePageState extends State<HomePage> {
             children: [
               Text(
                 _t('حالت‌های نوری آماده', 'Light Presets'),
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                style:
+                    const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 10),
               Wrap(
@@ -924,7 +992,11 @@ class _HomePageState extends State<HomePage> {
       children: [
         _glassCard(
           child: SwitchListTile(
-            title: Text(_t('فعال‌سازی زمان‌بندی ۲۴ ساعته', 'Enable 24h Schedule')),
+            title: Text(_t(
+                'فعال‌سازی زمان‌بندی ۲۴ ساعته', 'Enable 24h Schedule')),
+            subtitle: Text(_t(
+                'طلوع و غروب تدریجی با ذخیره در حافظه',
+                'Gradual sunrise/sunset ramp with persistence')),
             value: _scheduleEnabled,
             onChanged: (v) async {
               setState(() => _scheduleEnabled = v);
@@ -947,23 +1019,60 @@ class _HomePageState extends State<HomePage> {
                 onTap: () => _pickTime(isSunrise: false),
               ),
               ListTile(
-                title: Text(_t('شدت اوج روز: ${(_peakIntensity * 100).round()}%', 'Peak intensity: ${(_peakIntensity * 100).round()}%')),
+                title: Text(_t('مدت رمپ تدریجی: $_rampHours ساعت',
+                    'Gradual ramp duration: $_rampHours h')),
+                subtitle: Slider(
+                  min: 1,
+                  max: 5,
+                  divisions: 4,
+                  value: _rampHours.toDouble(),
+                  label: '$_rampHours h',
+                  onChanged: (v) => setState(() => _rampHours = v.round()),
+                  onChangeEnd: (_) async {
+                    await _saveSettings();
+                    if (_scheduleEnabled && _isPowerOn) {
+                      _applyScheduleForCurrentTime();
+                    }
+                  },
+                ),
+              ),
+              ListTile(
+                title: Text(_t(
+                    'شدت اوج روز: ${(_peakIntensity * 100).round()}%',
+                    'Peak intensity: ${(_peakIntensity * 100).round()}%')),
                 subtitle: Slider(
                   min: 0.2,
                   max: 1.0,
                   value: _peakIntensity,
                   onChanged: (v) => setState(() => _peakIntensity = v),
-                  onChangeEnd: (_) => _saveSettings(),
+                  onChangeEnd: (_) async {
+                    await _saveSettings();
+                    if (_scheduleEnabled && _isPowerOn) {
+                      _applyScheduleForCurrentTime();
+                    }
+                  },
                 ),
               ),
               ListTile(
-                title: Text(_t('نور شب: ${_moonlightIntensity.round()}', 'Moonlight: ${_moonlightIntensity.round()}')),
+                title: Text(_t(
+                    'نور شب: ${_moonlightIntensity.round()}',
+                    'Moonlight: ${_moonlightIntensity.round()}')),
                 subtitle: Slider(
                   min: 0,
                   max: 80,
                   value: _moonlightIntensity,
                   onChanged: (v) => setState(() => _moonlightIntensity = v),
                   onChangeEnd: (_) => _saveSettings(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _applyScheduleForCurrentTime,
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(_t('اعمال فوری زمان‌بندیِ همین لحظه',
+                      'Apply schedule now')),
                 ),
               ),
             ],
@@ -985,7 +1094,8 @@ class _HomePageState extends State<HomePage> {
                 controller: _ipController,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
-                  labelText: _t('آی‌پی کنترلر (پورت 5577)', 'Controller IP (Port 5577)'),
+                  labelText:
+                      _t('آی‌پی کنترلر (پورت 5577)', 'Controller IP (Port 5577)'),
                   border: const OutlineInputBorder(),
                 ),
               ),
@@ -1028,7 +1138,9 @@ class _HomePageState extends State<HomePage> {
                 },
               ),
               const SizedBox(height: 10),
-              Text('Last Packet: $_lastPacketHex', style: const TextStyle(color: Colors.cyanAccent, fontSize: 12)),
+              Text('Last Packet: $_lastPacketHex',
+                  style:
+                      const TextStyle(color: Colors.cyanAccent, fontSize: 12)),
             ],
           ),
         ),
@@ -1065,8 +1177,10 @@ class _SpectrumPainter extends CustomPainter {
     path.moveTo(0, size.height);
     for (double x = 0; x <= size.width; x += 4) {
       final t = x / size.width;
-      final peakBlue = exp(-pow((t - 0.24) / 0.11, 2)) * (0.45 + blueWeight * 0.65);
-      final peakGreen = exp(-pow((t - 0.52) / 0.14, 2)) * greenWeight * 0.55;
+      final peakBlue =
+          exp(-pow((t - 0.24) / 0.11, 2)) * (0.45 + blueWeight * 0.65);
+      final peakGreen =
+          exp(-pow((t - 0.52) / 0.14, 2)) * greenWeight * 0.55;
       final peakRed = exp(-pow((t - 0.80) / 0.13, 2)) * redWeight * 0.55;
       final yNorm = (peakBlue + peakGreen + peakRed).clamp(0.0, 1.0);
       final y = size.height - (yNorm * (size.height - 14));
@@ -1095,25 +1209,49 @@ class _SpectrumPainter extends CustomPainter {
 
 class _TimelineBarPainter extends CustomPainter {
   final double nowRatio;
-  _TimelineBarPainter({required this.nowRatio});
+  final double startRatio;
+  final double endRatio;
+  final double rampRatio;
+
+  _TimelineBarPainter({
+    required this.nowRatio,
+    required this.startRatio,
+    required this.endRatio,
+    required this.rampRatio,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bg = Paint()..color = Colors.white12;
     canvas.drawRRect(
       RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(6)),
-      bg,
+      Paint()..color = Colors.white12,
     );
-    final active = Paint()
-      ..color = Colors.amber
-      ..strokeCap = StrokeCap.round;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(size.width * 0.25, 6, size.width * 0.52, size.height - 12),
-        const Radius.circular(4),
-      ),
-      active,
-    );
+
+    final left = (startRatio * size.width).clamp(0.0, size.width);
+    final right = (endRatio * size.width).clamp(left, size.width);
+    final rampW = (rampRatio * size.width).clamp(4.0, (right - left) / 2);
+
+    if (right > left) {
+      // رمپ طلوع
+      canvas.drawRect(
+        Rect.fromLTWH(left, 6, rampW, size.height - 12),
+        Paint()..color = Colors.orangeAccent.withOpacity(0.75),
+      );
+      // اوج روز
+      if (right - left > rampW * 2) {
+        canvas.drawRect(
+          Rect.fromLTWH(
+              left + rampW, 6, right - left - rampW * 2, size.height - 12),
+          Paint()..color = Colors.amber,
+        );
+      }
+      // رمپ غروب
+      canvas.drawRect(
+        Rect.fromLTWH(right - rampW, 6, rampW, size.height - 12),
+        Paint()..color = Colors.deepOrangeAccent.withOpacity(0.75),
+      );
+    }
+
     final xNow = size.width * nowRatio;
     canvas.drawLine(
       Offset(xNow, 0),
@@ -1125,7 +1263,11 @@ class _TimelineBarPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _TimelineBarPainter old) => old.nowRatio != nowRatio;
+  bool shouldRepaint(covariant _TimelineBarPainter old) =>
+      old.nowRatio != nowRatio ||
+      old.startRatio != startRatio ||
+      old.endRatio != endRatio ||
+      old.rampRatio != rampRatio;
 }
 
 class ColorWheelPicker extends StatelessWidget {
@@ -1208,8 +1350,18 @@ class _ColorWheelPainter extends CustomPainter {
     );
 
     final rad = hue * pi / 180;
-    final pos = Offset(center.dx + cos(rad) * saturation * radius, center.dy + sin(rad) * saturation * radius);
-    canvas.drawCircle(pos, 10, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 3);
+    final pos = Offset(
+      center.dx + cos(rad) * saturation * radius,
+      center.dy + sin(rad) * saturation * radius,
+    );
+    canvas.drawCircle(
+      pos,
+      10,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
+    );
   }
 
   @override
