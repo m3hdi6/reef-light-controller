@@ -1,4 +1,4 @@
-name: reef_light_controller
+name: Yas Reef
 description: Reef aquarium LED controller for AK001-ZJ2145
 publish_to: 'none'
 version: 1.0.0+1
